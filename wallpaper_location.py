@@ -173,6 +173,19 @@ def folder_images(path):
     return images
 
 
+class WallpaperUnreachable(Exception):
+    """The wallpaper can't be read right now, e.g. a cloud drive that isn't mounted."""
+
+
+def ensure_reachable(path_str):
+    # is_dir()/is_file() swallow errors, so an unmounted drive would look like a missing file
+    path = Path(path_str).expanduser()
+    try:
+        path.stat()
+    except OSError as e:
+        raise WallpaperUnreachable(f"can't reach {path}: {e.strerror or e}") from e
+
+
 def resolve_image(path_str):
     path = Path(path_str).expanduser()
     if path.is_dir():
@@ -583,6 +596,7 @@ def apply(cfg, loc=None, force=False, dry_run=False, shuffle=None):
     name = rule.get("name", rule.get("wallpaper"))
     if state.get("rule") == name and not force:
         return name, state.get("image"), False
+    ensure_reachable(rule["wallpaper"])
     if dry_run:
         if is_slideshow(rule):
             path = Path(rule["wallpaper"]).expanduser()
@@ -614,8 +628,13 @@ RESUME_FALLBACK_SECS = 20   # check this long after waking even if the network s
 def check(cfg, force=False, dry_run=False, shuffle=False):
     """Pick and apply the wallpaper for here, logging what happened."""
     loc = None if override_rule(cfg) else detect_location(cfg)
-    name, image, changed = apply(cfg, loc, force=force or shuffle, dry_run=dry_run,
-                                 shuffle=shuffle or None)
+    try:
+        name, image, changed = apply(cfg, loc, force=force or shuffle, dry_run=dry_run,
+                                     shuffle=shuffle or None)
+    except WallpaperUnreachable as e:
+        # nothing is saved, so the next check tries this place again
+        log(f"{e}; leaving wallpaper alone")
+        return
     if name is None:
         log(f"no rule matched and no [default] set; location: {loc}")
     elif not changed:

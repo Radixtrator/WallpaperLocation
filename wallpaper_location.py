@@ -24,6 +24,7 @@ import time
 import tomllib
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -132,9 +133,79 @@ def as_list(v):
     return v if isinstance(v, list) else [v]
 
 
-def rule_matches(rule, loc):
-    """A rule matches if every condition it specifies is satisfied."""
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+LOCATION_KEYS = ("ssid", "city", "region", "country", "lat")
+TIME_KEYS = ("time", "days")
+PRECEDENCE = ("order", "location", "time")
+
+
+def has_location(rule):
+    return any(k in rule for k in LOCATION_KEYS)
+
+
+def has_time(rule):
+    return any(k in rule for k in TIME_KEYS)
+
+
+def parse_clock(hhmm):
+    h, _, m = hhmm.strip().partition(":")
+    h, m = int(h), int(m or 0)
+    if not (0 <= h <= 24 and 0 <= m < 60) or h * 60 + m > 1440:
+        raise ValueError
+    return h * 60 + m
+
+
+def parse_time_range(text):
+    """"07:00-18:00" -> (420, 1080), minutes since midnight. An end before the
+    start runs past midnight; equal start and end mean all day."""
+    try:
+        start, end = text.split("-")
+        return parse_clock(start), parse_clock(end)
+    except (AttributeError, ValueError):
+        raise ValueError(f'time must look like "07:00-18:00", not {text!r}') from None
+
+
+def parse_days(value):
+    days = {str(d).strip().lower()[:3] for d in as_list(value)}
+    if not days or not days <= set(DAYS):
+        raise ValueError(f"days must be some of {', '.join(DAYS)}, not {value!r}")
+    return days
+
+
+def time_checks(rule, now):
+    """The results of a rule's time and days conditions at datetime now."""
     checks = []
+    minute = now.hour * 60 + now.minute
+    day = now.weekday()
+    if "time" in rule:
+        start, end = parse_time_range(rule["time"])
+        if start == end:
+            checks.append(True)
+        elif start < end:
+            checks.append(start <= minute < end)
+        else:
+            checks.append(minute >= start or minute < end)
+            if minute < end:
+                day = (day - 1) % 7  # the small hours belong to the night that started yesterday
+    if "days" in rule:
+        checks.append(DAYS[day] in parse_days(rule["days"]))
+    return checks
+
+
+def time_marks(cfg):
+    """Minutes since midnight at which some rule's time conditions start or stop holding."""
+    marks = set()
+    for rule in cfg.get("rule", []):
+        if "time" in rule:
+            marks.update(m % 1440 for m in parse_time_range(rule["time"]))
+        if "days" in rule:
+            marks.add(0)
+    return marks
+
+
+def rule_matches(rule, loc, now=None):
+    """A rule matches if every condition it specifies is satisfied."""
+    checks = time_checks(rule, now or datetime.now())
     if "ssid" in rule:
         checks.append(loc.get("ssid") in as_list(rule["ssid"]))
     for key in ("city", "region", "country"):
@@ -150,9 +221,15 @@ def rule_matches(rule, loc):
     return bool(checks) and all(checks)
 
 
-def pick_rule(cfg, loc):
-    for rule in cfg.get("rule", []):
-        if rule_matches(rule, loc):
+def pick_rule(cfg, loc, now=None):
+    """The first matching rule, else [default]. With precedence = "location" or
+    "time", rules with that kind of condition are tried first, in list order."""
+    rules = cfg.get("rule", [])
+    first = {"location": has_location, "time": has_time}.get(cfg.get("precedence"))
+    if first:
+        rules = sorted(rules, key=lambda r: not first(r))
+    for rule in rules:
+        if rule_matches(rule, loc, now):
             return rule
     if "default" in cfg:
         return {"name": "default", **cfg["default"]}
@@ -638,6 +715,7 @@ SETTLE_SECS = 3             # let a new connection finish coming up before check
 RESUME_FALLBACK_SECS = 20   # check this long after waking even if the network stays the same
 MOUNT_POLL_SECS = 2         # at login, how often to look for a wallpaper on a drive still mounting
 MOUNT_WAIT_SECS = 600       # and how long to keep looking
+TICK_SECS = 30              # how often to look for time rules starting or ending
 
 
 def check(cfg, force=False, dry_run=False, shuffle=False):
@@ -655,7 +733,7 @@ def check(cfg, force=False, dry_run=False, shuffle=False):
     elif not changed:
         log(f"still at '{name}', leaving wallpaper alone")
     else:
-        how = "manually chosen" if loc is None else "location matched"
+        how = "manually chosen" if loc is None else "matched"
         print(f"{how} '{name}' -> {image}", flush=True)
 
 
@@ -669,7 +747,7 @@ def watch(config_path):
     from gi.repository import Gio, GLib
 
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    st = {"sleeping": False, "timer": 0, "running": False, "again": False}
+    st = {"sleeping": False, "timer": 0, "running": False, "again": False, "minute": None}
 
     def schedule(secs, why):
         if st["timer"]:
@@ -735,7 +813,25 @@ def watch(config_path):
         GLib.timeout_add_seconds(MOUNT_POLL_SECS, await_wallpaper, waited + MOUNT_POLL_SECS)
         return False
 
+    def tick():
+        # Check if a time rule started or ended since the last tick. The
+        # config is reread so edits in the app count straight away.
+        now = datetime.now()
+        minute, last = now.hour * 60 + now.minute, st["minute"]
+        st["minute"] = minute
+        if last is None or minute == last or st["sleeping"]:
+            return True
+        try:
+            marks = time_marks(load_config(config_path))
+        except (OSError, ValueError, tomllib.TOMLDecodeError):
+            return True
+        if any((m - last - 1) % 1440 < (minute - last) % 1440 for m in marks):
+            schedule(1, "a time rule started or ended")
+        return True
+
     await_wallpaper()
+    tick()
+    GLib.timeout_add_seconds(TICK_SECS, tick)
     bus.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
                          "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, on_sleep)
     bus.signal_subscribe("org.freedesktop.NetworkManager", "org.freedesktop.DBus.Properties",

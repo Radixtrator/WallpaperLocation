@@ -22,6 +22,12 @@ TRAY_ID = core.DESKTOP_ID + ".Tray"
 TRAY_DESKTOP = f"{TRAY_ID}.desktop"
 AUTOSTART = Path.home() / ".config" / "autostart" / TRAY_DESKTOP
 DURATION_UNITS = [("seconds", 1), ("minutes", 60), ("hours", 3600)]
+PRECEDENCE_LABELS = ["List order", "Location first", "Time first"]
+PRECEDENCE_DESCRIPTIONS = [
+    "Checked top to bottom — the first match wins.",
+    "Places with a location condition are checked first, top to bottom, then the rest.",
+    "Places with a time condition are checked first, top to bottom, then the rest.",
+]
 CSS = b".thumb { border-radius: 6px; }"
 
 
@@ -55,11 +61,31 @@ def describe_rule(rule):
             parts.append(f"{label}: {join_list(rule[key])}")
     if "lat" in rule and "lon" in rule:
         parts.append(f"Within {rule.get('radius_km', 5):g} km of {rule['lat']:.4f}, {rule['lon']:.4f}")
+    if rule.get("time"):
+        parts.append(rule["time"].replace("-", "–"))
+    if rule.get("days"):
+        parts.append(describe_days(rule["days"]))
     desc = " · ".join(parts) or "No conditions"
     if rule.get("slideshow"):
         order = "shuffled" if rule.get("shuffle", True) else "in order"
         desc += f"\nSlideshow, {format_duration(core.slide_seconds(rule['slideshow']))} each, {order}"
     return desc
+
+
+def describe_days(value):
+    try:
+        days = core.parse_days(value)
+    except ValueError:
+        return join_list(value)
+    if days == set(core.DAYS[:5]):
+        return "Weekdays"
+    if days == set(core.DAYS[5:]):
+        return "Weekends"
+    return ", ".join(d.title() for d in core.DAYS if d in days)
+
+
+def format_minutes(m):
+    return f"{m // 60:02d}:{m % 60:02d}"
 
 
 def split_duration(secs):
@@ -313,6 +339,33 @@ class RuleDialog(Adw.Dialog):
         g.add(self.near_row)
         page.add(g)
 
+        g = Adw.PreferencesGroup(title="Time", description="Leave both off to match at any time.")
+        start, _, end = self.rule.get("time", "09:00-17:00").partition("-")
+        self.hours_row = Adw.ExpanderRow(title="During certain hours",
+                                         subtitle="Can run past midnight, like 22:00 to 06:00",
+                                         show_enable_switch=True, enable_expansion="time" in self.rule,
+                                         expanded="time" in self.rule)
+        self.from_row = Adw.EntryRow(title="From (HH:MM)", text=start.strip())
+        self.to_row = Adw.EntryRow(title="To (HH:MM)", text=end.strip())
+        self.hours_row.add_row(self.from_row)
+        self.hours_row.add_row(self.to_row)
+        g.add(self.hours_row)
+        self.days_row = Adw.ExpanderRow(title="On certain days", show_enable_switch=True,
+                                        enable_expansion="days" in self.rule, expanded="days" in self.rule)
+        try:
+            chosen = core.parse_days(self.rule["days"]) if "days" in self.rule else set(core.DAYS[:5])
+        except ValueError:
+            chosen = set()
+        box = Gtk.Box(halign=Gtk.Align.CENTER, margin_top=10, margin_bottom=10, css_classes=["linked"])
+        self.day_buttons = []
+        for d in core.DAYS:
+            btn = Gtk.ToggleButton(label=d.title(), active=d in chosen)
+            box.append(btn)
+            self.day_buttons.append(btn)
+        self.days_row.add_row(box)
+        g.add(self.days_row)
+        page.add(g)
+
     def _entry(self, group, title, key):
         row = Adw.EntryRow(title=title, text=join_list(self.rule.get(key)))
         current = self.loc.get(key)
@@ -344,7 +397,7 @@ class RuleDialog(Adw.Dialog):
         self.toasts.add_toast(Adw.Toast(title=msg))
 
     def save(self):
-        for row in (self.name_row, self.lat_row, self.lon_row):
+        for row in (self.name_row, self.lat_row, self.lon_row, self.from_row, self.to_row):
             row.remove_css_class("error")
         rule = {"name": self.name_row.get_text().strip()}
         if not rule["name"]:
@@ -364,6 +417,20 @@ class RuleDialog(Adw.Dialog):
             except ValueError:
                 return self._fail("Longitude must be a number", self.lon_row)
             rule["radius_km"] = round(self.radius_row.get_value(), 1)
+        if self.hours_row.get_enable_expansion():
+            times = []
+            for row in (self.from_row, self.to_row):
+                try:
+                    times.append(format_minutes(core.parse_clock(row.get_text())))
+                except ValueError:
+                    return self._fail("Times look like 07:00 or 18:30", row)
+            rule["time"] = "-".join(times)
+        if self.days_row.get_enable_expansion():
+            days = [d for d, btn in zip(core.DAYS, self.day_buttons) if btn.get_active()]
+            if not days:
+                return self._fail("Pick at least one day")
+            if len(days) < len(core.DAYS):
+                rule["days"] = days
         if len(rule) == 1:
             return self._fail("Add at least one condition to match on")
         if not self.rule.get("wallpaper"):
@@ -425,8 +492,7 @@ class Window(Adw.ApplicationWindow):
         page.add(g)
 
         # Places
-        self.rules_group = Adw.PreferencesGroup(
-            title="Places", description="Checked top to bottom — the first match wins.")
+        self.rules_group = Adw.PreferencesGroup(title="Places")
         add = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Add place")
         add.add_css_class("flat")
         add.connect("clicked", lambda *_: self.edit_rule(None))
@@ -455,7 +521,8 @@ class Window(Adw.ApplicationWindow):
         # Options
         g = Adw.PreferencesGroup(title="Options")
         self.auto_row = Adw.SwitchRow(title="Change automatically",
-                                      subtitle="Check after waking up, when the network changes, and every 10 minutes")
+                                      subtitle="Check after waking up, when the network changes, when a "
+                                               "time condition starts or ends, and every 10 minutes")
         g.add(self.auto_row)
         det = self.cfg["detection"]
         self.geoclue_row = Adw.SwitchRow(title="Use GNOME Location Services",
@@ -475,6 +542,14 @@ class Window(Adw.ApplicationWindow):
             self.tray_row.set_subtitle("Run install.sh to add the tray icon")
         self.tray_row.connect("notify::active", self._on_tray_toggled)
         g.add(self.tray_row)
+        self.precedence_row = Adw.ComboRow(title="When several places match",
+                                           subtitle="A place with both kinds of condition counts as either",
+                                           model=Gtk.StringList.new(PRECEDENCE_LABELS))
+        prec = self.cfg.get("precedence", "order")
+        self.precedence_row.set_selected(core.PRECEDENCE.index(prec) if prec in core.PRECEDENCE else 0)
+        self.rules_group.set_description(PRECEDENCE_DESCRIPTIONS[self.precedence_row.get_selected()])
+        self.precedence_row.connect("notify::selected", self._on_precedence_changed)
+        g.add(self.precedence_row)
         self.fit_row = Adw.ComboRow(title="Fit", model=Gtk.StringList.new(FIT_OPTIONS))
         opt = self.cfg.get("options", "zoom")
         self.fit_row.set_selected(FIT_OPTIONS.index(opt) if opt in FIT_OPTIONS else 0)
@@ -621,6 +696,16 @@ class Window(Adw.ApplicationWindow):
         self.cfg["detection"][key] = row.get_active()
         self.save()
         self.detect()
+
+    def _on_precedence_changed(self, row, _pspec):
+        i = row.get_selected()
+        if i:
+            self.cfg["precedence"] = core.PRECEDENCE[i]
+        else:
+            self.cfg.pop("precedence", None)
+        self.rules_group.set_description(PRECEDENCE_DESCRIPTIONS[i])
+        self.save()
+        self.update_match()
 
     def _on_fit_changed(self, row, _pspec):
         self.cfg["options"] = FIT_OPTIONS[row.get_selected()]

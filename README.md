@@ -12,11 +12,12 @@ A small GTK4 / libadwaita app plus a background timer. It's written in Python, u
 ## Features
 
 - **Match places by** Wi-Fi network name, city, region, country, or distance from a point on the map. Combine them however you like.
+- **Time conditions.** Match during certain hours (ranges can run past midnight) or on certain days, on their own or together with a location: a night wallpaper anywhere after 22:00, or a different one at the office on Fridays.
 - **An image or a folder per place.** With a folder, a random image is picked from it, including its subfolders.
 - **Slideshows.** Turn a folder into a slideshow and choose how long each image stays, in seconds, minutes or hours. Shuffle shows every image once per round, in a new random order each round. **Shuffle Slideshow Now** makes a new order straight away. GNOME plays the slideshow itself with a cross-fade, so it keeps going between location checks.
-- **First match wins.** Reorder places to set priority, and set a fallback wallpaper for everywhere else, or leave it unset to keep your current wallpaper.
+- **First match wins.** Reorder places to set priority, or choose under *When several places match* to always try places with a location condition first, or places with a time condition first. Set a fallback wallpaper for everywhere else, or leave it unset to keep your current wallpaper.
 - **Tray icon** with *Next Wallpaper*, *Move to Trash* for weeding out images you don't want, when the wallpaper last changed, *Pause Slideshow*, a link to the image on screen, and a *Place* menu to pick a place by hand, overriding location detection until you switch back to *Automatic*.
-- **Runs in the background.** It checks a few seconds after you wake the laptop or join a different network, and every 10 minutes and at login as a backup. It only changes the wallpaper when you've moved to a different place, so open the lid somewhere new and the right wallpaper is usually up by the time you've unlocked.
+- **Runs in the background.** It checks a few seconds after you wake the laptop or join a different network, as soon as a time condition starts or ends, and every 10 minutes and at login as a backup. It only changes the wallpaper when you've moved to a different place, so open the lid somewhere new and the right wallpaper is usually up by the time you've unlocked.
 - **One-click helpers** fill in your current Wi-Fi, city or coordinates while you edit a place.
 - **CLI too.** `wallpaper-location where` / `run` work without the GUI.
 

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#62a0ea"/>
+      <stop offset="1" stop-color="#c061cb"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a944a"/>
+      <stop offset="1" stop-color="#26a269"/>
+    </linearGradient>
+    <clipPath id="screen"><rect x="12" y="22" width="104" height="76" rx="6"/></clipPath>
+  </defs>
+  <!-- frame -->
+  <rect x="8" y="18" width="112" height="88" rx="10" fill="#241f31"/>
+  <rect x="8" y="104" width="112" height="6" rx="3" fill="#000" opacity=".18"/>
+  <!-- the picture -->
+  <g clip-path="url(#screen)">
+    <rect x="12" y="22" width="104" height="76" fill="url(#sky)"/>
+    <circle cx="40" cy="44" r="9" fill="#f9f06b"/>
+    <path d="M12 82 Q38 58 64 74 T116 66 V98 H12 Z" fill="url(#hill)"/>
+    <path d="M12 90 Q50 76 116 86 V98 H12 Z" fill="#2ec27e"/>
+  </g>
+  <!-- location pin -->
+  <g transform="translate(88 50)">
+    <path d="M0 50 C-4 38 -20 26 -20 8 A20 20 0 0 1 20 8 C20 26 4 38 0 50 Z" fill="#e01b24" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="0" cy="8" r="7.5" fill="#fff"/>
+  </g>
+</svg>

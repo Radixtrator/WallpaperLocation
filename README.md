@@ -1,15 +1,47 @@
-# Wallpaper Location
-
-Change your GNOME wallpaper automatically based on where you are: one wallpaper at home, another at the office, something else when you're travelling.
-
-A small GTK4 / libadwaita app plus a background timer. It's written in Python, uses only the standard library and PyGObject, and was built and tested on CachyOS with GNOME. It should work on any recent GNOME desktop.
-
 <p align="center">
-  <img src="screenshots/screenshot-main.png" width="420" alt="Main window: current location with a Shuffle Slideshow Now button, a list of places with wallpaper previews, the fallback wallpaper, and options">
-  <img src="screenshots/screenshot-edit.png" width="420" alt="Editing a place: a wallpaper folder set to a 30-minute shuffled slideshow, then the Wi-Fi, city and country conditions">
+  <img src="docs/images/icon.svg" width="112" height="112" alt="">
 </p>
 
+<h1 align="center">Wallpaper Location</h1>
+
+<p align="center">
+  <b>Your GNOME wallpaper, picked by where you are and what time it is.</b>
+</p>
+
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/Install-3584e4?style=for-the-badge&logo=gnome&logoColor=white" alt="Install"></a>
+  &nbsp;
+  <a href="https://github.com/Radixtrator/WallpaperLocation/releases"><img src="https://img.shields.io/badge/Download-2ec27e?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
+  &nbsp;
+  <a href="https://ko-fi.com/radixtrator"><img src="https://img.shields.io/badge/Support_on_Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Linux_·_GNOME_47%2B-4a86cf" alt="Platform: Linux, GNOME 47 or newer">
+  <img src="https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/GTK4-libadwaita-62a0ea" alt="GTK 4 and libadwaita">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Radixtrator/WallpaperLocation?color=lightgrey" alt="MIT licence"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="Wallpaper Location's main window listing places like Home, Office, Late Nights and Travelling with wallpaper previews, the place editor with its time and day settings, and the tray menu with Next Wallpaper, Move to Trash and Pause Slideshow">
+</p>
+
+One wallpaper at home, another at the office, a darker one late at night, something else when you're travelling. Set it up once and your desktop follows you around.
+
 ## Features
+
+- **A wallpaper for every place.** Home, office, a favourite café, a whole country: match by Wi-Fi network, city, country or a spot on the map.
+- **Follows the clock too.** A night wallpaper after 22:00, a work one on weekdays only, and you decide whether time or place wins when both match.
+- **Slideshows that feel native.** Turn any folder into a slideshow with GNOME's own cross-fade. Shuffle shows every image once before repeating.
+- **Switches before you've unlocked.** It checks as soon as you wake the laptop or join a network, so the right wallpaper is already there.
+- **Handy tray icon.** Skip to the next image, trash ones you're tired of, pause the slideshow, or pick a place by hand.
+- **Private if you want it.** Wi-Fi matching works fully offline, and the IP lookup can be switched off.
+- **Fits right into GNOME.** A native GTK 4 / libadwaita app that follows your light or dark style.
+- **Scriptable.** Plain TOML config and a command-line tool for everything the app does.
+
+<details>
+<summary><b>Everything it can do</b></summary>
 
 - **Match places by** Wi-Fi network name, city, region, country, or distance from a point on the map. Combine them however you like.
 - **Time conditions.** Match during certain hours (ranges can run past midnight) or on certain days, on their own or together with a location: a night wallpaper anywhere after 22:00, or a different one at the office on Fridays.
@@ -20,6 +52,18 @@ A small GTK4 / libadwaita app plus a background timer. It's written in Python, u
 - **Runs in the background.** It checks a few seconds after you wake the laptop or join a different network, as soon as a time condition starts or ends, and every 10 minutes and at login as a backup. It only changes the wallpaper when you've moved to a different place, so open the lid somewhere new and the right wallpaper is usually up by the time you've unlocked.
 - **One-click helpers** fill in your current Wi-Fi, city or coordinates while you edit a place.
 - **CLI too.** `wallpaper-location where` / `run` work without the GUI.
+- **Copes with cloud drives.** If the wallpaper folder is on a drive that hasn't mounted yet (Proton Drive, for example), it leaves your wallpaper alone instead of failing, and reloads it once the drive is there at login.
+
+</details>
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/screen-main.png" width="24%" alt="Main window with the current location, the wallpaper chosen for it, and the list of places">
+  <img src="docs/images/screen-slideshow.png" width="24%" alt="Editing the Home place: a wallpaper folder played as a 30-minute shuffled slideshow, matched on a Wi-Fi network">
+  <img src="docs/images/screen-time.png" width="24%" alt="Editing the Office place: near a point on the map, 09:00 to 17:30, Monday to Friday">
+  <img src="docs/images/screen-tray.png" width="24%" alt="Tray menu: current image, last changed time, Next Wallpaper, Move to Trash, Pause Slideshow and the Place submenu">
+</p>
 
 ## How location is detected
 
@@ -102,6 +146,7 @@ The GUI edits `~/.config/wallpaper-location/config.toml`, but it's plain TOML if
 
 ```toml
 options = "zoom"          # zoom, scaled, centered, stretched, spanned, wallpaper
+precedence = "order"      # when several match: "order", "location" first, or "time" first
 
 [detection]
 geoclue = true
@@ -119,8 +164,15 @@ name = "office"
 lat = 45.5231
 lon = -122.6765
 radius_km = 1.5
+time = "09:00-17:30"      # an end before the start runs past midnight
+days = ["mon", "tue", "wed", "thu", "fri"]
 wallpaper = "~/Pictures/Wallpapers/office.jpg"
 options = "scaled"        # per-place override
+
+[[rule]]
+name = "late nights"      # time only: matches anywhere
+time = "22:00-06:00"
+wallpaper = "~/Pictures/Wallpapers/night.jpg"
 
 [[rule]]
 name = "travelling"
@@ -147,6 +199,16 @@ Slideshows are written as GNOME background XML files in `~/.local/state/wallpape
 - **No tray icon:** enable the *AppIndicator and KStatusNotifierItem Support* extension, then run `wallpaper-location-tray` or turn on **Show tray icon** in the app.
 - **Lock screen shows the old place's wallpaper after waking up:** that's expected. GNOME's lock screen shows a blurred copy of the wallpaper you had when the laptop went to sleep. The check runs once the network reconnects, usually before you've finished unlocking. If you're not connected to any network, it waits 20 seconds after waking before checking.
 - **"Change automatically" is greyed out:** the timer isn't installed. Run `./install.sh`.
+
+## Support
+
+Wallpaper Location is free and always will be. If it brightens your desktop, you can [buy me a coffee on Ko-fi](https://ko-fi.com/radixtrator). Starring the repo, [reporting bugs](https://github.com/Radixtrator/WallpaperLocation/issues) and telling a friend help just as much.
+
+<a href="https://ko-fi.com/radixtrator"><img src="https://img.shields.io/badge/Support_on_Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
+
+## Credits
+
+The sample wallpapers in the screenshots come from [GNOME Backgrounds](https://gitlab.gnome.org/GNOME/gnome-backgrounds) by the GNOME design team, licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The places, network name and location shown are made up.
 
 ## License
 

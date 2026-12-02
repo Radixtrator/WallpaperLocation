@@ -285,6 +285,19 @@ def set_wallpaper(image, options=None):
         subprocess.run(["gsettings", "set", schema, key, val], check=True)
 
 
+def reload_wallpaper():
+    """Make GNOME load the wallpaper file again, e.g. after it failed to read it.
+
+    Setting a key to the value it already has does nothing, so blank it first.
+    """
+    schema = "org.gnome.desktop.background"
+    for key in ("picture-uri", "picture-uri-dark"):
+        val = subprocess.run(["gsettings", "get", schema, key],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run(["gsettings", "set", schema, key, ""], check=True)
+        subprocess.run(["gsettings", "set", schema, key, val], check=True)
+
+
 def gnome_wallpaper():
     """The file GNOME is currently showing (an image or a slideshow XML), or None."""
     try:
@@ -623,6 +636,8 @@ def apply(cfg, loc=None, force=False, dry_run=False, shuffle=None):
 
 SETTLE_SECS = 3             # let a new connection finish coming up before checking
 RESUME_FALLBACK_SECS = 20   # check this long after waking even if the network stays the same
+MOUNT_POLL_SECS = 2         # at login, how often to look for a wallpaper on a drive still mounting
+MOUNT_WAIT_SECS = 600       # and how long to keep looking
 
 
 def check(cfg, force=False, dry_run=False, shuffle=False):
@@ -700,6 +715,27 @@ def watch(config_path):
             return
         schedule(SETTLE_SECS, "network changed")
 
+    def await_wallpaper(waited=0):
+        # GNOME reads the wallpaper once at login and shows plain blue if the
+        # drive holding it (e.g. Proton Drive) hasn't mounted yet; it never retries.
+        image = current_wallpaper()
+        if image is None or os.access(image, os.R_OK):
+            if waited:
+                log(f"wallpaper readable after {waited}s, reloading it")
+                try:
+                    reload_wallpaper()
+                except (OSError, subprocess.CalledProcessError) as e:
+                    log(f"reload failed: {e}")
+            return False
+        if not waited:
+            log(f"waiting for {image} to become readable")
+        if waited >= MOUNT_WAIT_SECS:
+            log(f"gave up waiting for {image}")
+            return False
+        GLib.timeout_add_seconds(MOUNT_POLL_SECS, await_wallpaper, waited + MOUNT_POLL_SECS)
+        return False
+
+    await_wallpaper()
     bus.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
                          "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, on_sleep)
     bus.signal_subscribe("org.freedesktop.NetworkManager", "org.freedesktop.DBus.Properties",

@@ -15,6 +15,6 @@ pkgbase = wallpaper-location
 	optdepends = libayatana-appindicator: tray icon
 	optdepends = gnome-shell-extension-appindicator: show the tray icon in GNOME
 	source = wallpaper-location-0.1.0.tar.gz::https://github.com/Radixtrator/WallpaperLocation/archive/refs/tags/v0.1.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = 9db5a58e13b9624720a570d39c35cfd1fec45e6fdb0a68faff5af4dbdfb54a42
 
 pkgname = wallpaper-location

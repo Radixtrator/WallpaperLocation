@@ -13,7 +13,7 @@ optdepends=('geoclue: locate with GNOME Location Services'
             'gnome-shell-extension-appindicator: show the tray icon in GNOME')
 install=wallpaper-location.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')  # run updpkgsums once the v$pkgver tag exists
+sha256sums=('9db5a58e13b9624720a570d39c35cfd1fec45e6fdb0a68faff5af4dbdfb54a42')
 
 package() {
   cd "WallpaperLocation-$pkgver"

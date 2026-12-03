@@ -27,9 +27,13 @@ if [[ ! -f ~/.config/autostart/$tray ]]; then
     install -Dm644 ~/.local/share/applications/$tray ~/.config/autostart/$tray
 fi
 
-install -Dm644 systemd/wallpaper-location.service ~/.config/systemd/user/wallpaper-location.service
-install -Dm644 systemd/wallpaper-location.timer ~/.config/systemd/user/wallpaper-location.timer
-install -Dm644 systemd/wallpaper-location-watch.service ~/.config/systemd/user/wallpaper-location-watch.service
+install -Dm644 docs/images/icon.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.radixtrator.WallpaperLocation.svg
+
+# The units point at /usr/bin for packages; a user install runs from ~/.local/bin.
+for unit in wallpaper-location.service wallpaper-location.timer wallpaper-location-watch.service; do
+    sed "s|^ExecStart=/usr/bin/|ExecStart=%h/.local/bin/|" "systemd/$unit" \
+        | install -Dm644 /dev/stdin ~/.config/systemd/user/$unit
+done
 
 cfg=~/.config/wallpaper-location/config.toml
 if [[ ! -f $cfg ]]; then

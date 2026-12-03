@@ -1,0 +1,16 @@
+post_install() {
+  cat <<'EOF'
+==> To change the wallpaper automatically, open Wallpaper Location and turn on
+    "Change automatically", or run as your user:
+      systemctl --user enable --now wallpaper-location.timer wallpaper-location-watch.service
+==> The tray icon starts at your next login. GNOME needs the "AppIndicator and
+    KStatusNotifierItem Support" extension to show it.
+EOF
+}
+
+post_upgrade() {
+  cat <<'EOF'
+==> Log out and back in, or run as your user:
+      systemctl --user daemon-reload && systemctl --user restart wallpaper-location-watch.service
+EOF
+}

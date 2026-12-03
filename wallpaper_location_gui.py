@@ -232,19 +232,33 @@ class SlideshowRow(Adw.ExpanderRow):
         return vals
 
 
+def find_file(dirs, rel):
+    """The first dirs/rel that exists, or None."""
+    return next((p for p in (Path(d) / rel for d in dirs) if p.is_file()), None)
+
+
+def tray_launcher():
+    """The tray's .desktop file: ~/.local/share from install.sh, /usr/share from a package."""
+    return find_file([GLib.get_user_data_dir(), *GLib.get_system_data_dirs()],
+                     Path("applications") / TRAY_DESKTOP)
+
+
 def tray_enabled():
+    # The user's own autostart entry wins; otherwise a package's /etc/xdg/autostart one counts.
+    entry = find_file([GLib.get_user_config_dir(), *GLib.get_system_config_dirs()],
+                      Path("autostart") / TRAY_DESKTOP)
     try:
-        return "\nHidden=true" not in AUTOSTART.read_text()
+        return entry is not None and "\nHidden=true" not in entry.read_text()
     except OSError:
         return False
 
 
 def set_tray(on):
     """Turn the tray icon's autostart on or off, and start or stop it now."""
-    installed = Path.home() / ".local" / "share" / "applications" / TRAY_DESKTOP
     AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
-    text = installed.read_text()
-    # Hidden=true (rather than deleting the file) keeps install.sh from re-enabling it.
+    text = tray_launcher().read_text()
+    # Hidden=true (rather than deleting the file) keeps install.sh, or a
+    # package's /etc/xdg/autostart entry, from switching it back on.
     AUTOSTART.write_text(text if on else text + "Hidden=true\n")
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     if on:
@@ -537,9 +551,9 @@ class Window(Adw.ApplicationWindow):
         self.tray_row = Adw.SwitchRow(title="Show tray icon",
                                       subtitle="Next wallpaper, pause, and picking a place by hand",
                                       active=tray_enabled())
-        if not (Path.home() / ".local" / "share" / "applications" / TRAY_DESKTOP).is_file():
+        if tray_launcher() is None:
             self.tray_row.set_sensitive(False)
-            self.tray_row.set_subtitle("Run install.sh to add the tray icon")
+            self.tray_row.set_subtitle("The tray icon isn't installed; run install.sh or install the package")
         self.tray_row.connect("notify::active", self._on_tray_toggled)
         g.add(self.tray_row)
         self.precedence_row = Adw.ComboRow(title="When several places match",
@@ -716,7 +730,7 @@ class Window(Adw.ApplicationWindow):
         state = res.stdout.strip() if res else ""
         if state not in ("enabled", "disabled"):
             self.auto_row.set_sensitive(False)
-            self.auto_row.set_subtitle("Run install.sh to enable background checks")
+            self.auto_row.set_subtitle("Background checks aren't installed; run install.sh or install the package")
             return
         self.auto_row.set_active(state == "enabled")
         self.auto_row.connect("notify::active", self._on_auto_toggled)

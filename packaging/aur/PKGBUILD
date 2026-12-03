@@ -1,0 +1,38 @@
+# Maintainer: Lucas Plabst <https://github.com/Radixtrator>
+
+pkgname=wallpaper-location
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Change your GNOME wallpaper based on where you are and what time it is"
+arch=('any')
+url="https://github.com/Radixtrator/WallpaperLocation"
+license=('MIT')
+depends=('python' 'python-gobject' 'gtk4' 'libadwaita' 'networkmanager')
+optdepends=('geoclue: locate with GNOME Location Services'
+            'libayatana-appindicator: tray icon'
+            'gnome-shell-extension-appindicator: show the tray icon in GNOME')
+install=wallpaper-location.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')  # run updpkgsums once the v$pkgver tag exists
+
+package() {
+  cd "WallpaperLocation-$pkgver"
+  local id=io.github.radixtrator.WallpaperLocation
+  local share=/usr/share/$pkgname
+
+  install -Dm755 -t "$pkgdir$share" wallpaper_location.py wallpaper_location_gui.py wallpaper_location_tray.py
+  python -m compileall -q -d "$share" "$pkgdir$share"
+  install -d "$pkgdir/usr/bin"
+  ln -s "$share/wallpaper_location.py" "$pkgdir/usr/bin/wallpaper-location"
+  ln -s "$share/wallpaper_location_gui.py" "$pkgdir/usr/bin/wallpaper-location-gui"
+  ln -s "$share/wallpaper_location_tray.py" "$pkgdir/usr/bin/wallpaper-location-tray"
+
+  install -Dm644 -t "$pkgdir/usr/share/applications" $id.desktop $id.Tray.desktop
+  install -Dm644 $id.Tray.desktop "$pkgdir/etc/xdg/autostart/$id.Tray.desktop"
+  install -Dm644 docs/images/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" \
+    systemd/wallpaper-location.service systemd/wallpaper-location.timer systemd/wallpaper-location-watch.service
+
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md config.example.toml
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

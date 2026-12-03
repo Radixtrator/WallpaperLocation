@@ -4,4 +4,4 @@ After=graphical-session.target network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/wallpaper-location run
+ExecStart=/usr/bin/wallpaper-location run

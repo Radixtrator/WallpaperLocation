@@ -1,0 +1,20 @@
+pkgbase = wallpaper-location
+	pkgdesc = Change your GNOME wallpaper based on where you are and what time it is
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/Radixtrator/WallpaperLocation
+	install = wallpaper-location.install
+	arch = any
+	license = MIT
+	depends = python
+	depends = python-gobject
+	depends = gtk4
+	depends = libadwaita
+	depends = networkmanager
+	optdepends = geoclue: locate with GNOME Location Services
+	optdepends = libayatana-appindicator: tray icon
+	optdepends = gnome-shell-extension-appindicator: show the tray icon in GNOME
+	source = wallpaper-location-0.1.0.tar.gz::https://github.com/Radixtrator/WallpaperLocation/archive/refs/tags/v0.1.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = wallpaper-location
